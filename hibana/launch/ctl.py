@@ -85,7 +85,8 @@ ALIASES = {"qwen38": ("qwen3.8-27b", "Qwen3.8-27B"), "flashnext": ("qwen3.8-flas
            "nemotron": ("nemotron-3.5-super", "Nemotron-3.5-Super"),
            "inkling": ("inkling-2-mini", "Inkling-2-Mini"),
            "qwen4": ("qwen4-35b-a3b", "Qwen4-35B-A3B"), "nemochonk": ("nemochonk-nano-95b", "NemoChonk-Nano-95B"),
-           "glm54": ("glm-5.4", "GLM-5.4-NVFP4")}
+           "glm54": ("glm-5.4", "GLM-5.4-NVFP4"),
+           "muse": ("muse-glimmer-1.5-30b", "Muse-Glimmer-1.5-30B")}
 OUTPUT_TOKENS = 32768  # reply budget the harness configs declare (thinking included); the context is the server's
 
 
