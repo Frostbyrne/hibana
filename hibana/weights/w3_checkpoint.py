@@ -79,6 +79,7 @@ class CalibratedWeights:
     def read_ahead(self, names, cap: int) -> files.Window:
         """Read (and check) the files of `names` on the read pool in that order, the order the loads will take them in,
         at most `cap` bytes ahead (`files.Window`); the loads take them from it until `end_read_ahead`."""
+        names = list(names)
         if any(Path(self.weights[name]["file"]).name != self.weights[name]["file"] for name in names):
             raise ValueError("calibrated W3 files must be directly inside the checkpoint")
         self.end_read_ahead()

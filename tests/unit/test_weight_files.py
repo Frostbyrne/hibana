@@ -152,6 +152,25 @@ def test_a_window_reads_takes_out_of_order_on_the_spot_and_forgets_what_they_pas
     assert window.skipped == 4 and files._pending == {}
 
 
+def test_calibrated_read_ahead_accepts_a_generator(tmp_path):
+    from hibana.weights.w3_checkpoint import CalibratedWeights, FORMAT_VERSION
+
+    data = b"payload" * 8
+    (tmp_path / "a.safetensors").write_bytes(data)
+    digest = hashlib.sha256(data).hexdigest()
+    (tmp_path / "manifest.json").write_text(json.dumps({
+        "format": FORMAT_VERSION, "target_revision": "rev",
+        "weights": {"a": {"file": "a.safetensors", "sha256": digest}},
+    }))
+    cw = CalibratedWeights(tmp_path, revision="rev")
+    win = cw.read_ahead((n for n in ("a",)), 1 << 20)
+    try:
+        assert win.take(tmp_path / "a.safetensors", digest) == data and win.taken == 1 and win.unplanned == 0
+    finally:
+        cw.end_read_ahead()
+    assert files._pending == {}
+
+
 def _experts_snapshot(tmp_path, experts=3, rows=4, cols=8):
     g = torch.Generator().manual_seed(1)
     prefix = "model.language_model.layers.0.mlp"

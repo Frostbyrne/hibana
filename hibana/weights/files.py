@@ -48,15 +48,15 @@ def _buffer(size: int) -> memoryview:
 def read(path: Path, sha256: str | None = None) -> memoryview:
     """The file's bytes (compares equal to its `bytes`); with `sha256`, checked against it."""
     size = os.path.getsize(path)
-    view = data = _buffer(size)
+    data = _buffer(size)
     with open(path, "rb", buffering=0) as handle:
         done = 0
         while done < size:
-            got = handle.readinto(view[done:done + CHUNK])
+            got = handle.readinto(data[done:done + CHUNK])
             if not got:
                 raise EOFError(f"{path}: {done} of {size} bytes")
             done += got
-    if sha256 is not None and hashlib.sha256(view).hexdigest() != sha256:
+    if sha256 is not None and hashlib.sha256(data).hexdigest() != sha256:
         raise ValueError(f"checksum mismatch for {path}")
     return data
 
