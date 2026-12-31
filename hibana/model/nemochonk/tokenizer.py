@@ -60,6 +60,8 @@ class _SegmentMemo:
             return hit
 
     def put(self, key: tuple[str, bool], ids: list[int]) -> None:
+        if len(key[0]) > self.max_chars:
+            return
         with self.lock:
             if key in self.ids:
                 return
@@ -278,6 +280,8 @@ class TekkenTokenizer:
         """`encode`, and the index of the special token that starts at character `at` (where a chat message starts:
         [INST], [TOOL_RESULTS], ...), None when none starts there."""
         if not text:
+            return [], None
+        if at >= 0 and (self._special_re is None or self._special_re.match(text, at) is None):
             return [], None
         ids: list[int] = []
         found = None
