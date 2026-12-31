@@ -184,9 +184,9 @@ def reference_rebuild(tier, cache) -> int:
         else:
             chain.reverse()
             ids = [t for h, _ in chain for t in h.tokens] + tail.tokens
-            windows = tier._stored_windows(ids, chain, wins)
-            if (windows is not None and [h.start for h, _ in chain] == list(range(0, len(chain) * tier.block, tier.block))
-                    and tail.start == len(chain) * tier.block):
+            if ([h.start for h, _ in chain] == list(range(0, len(chain) * tier.block, tier.block))
+                    and tail.start == len(chain) * tier.block
+                    and (windows := tier._stored_windows(chain, tail, wins)) is not None):
                 candidates.append((ssd._digest(ids), ids, chain, tail, size, windows))
                 continue
         tier.store.delete("tail", tail.key)

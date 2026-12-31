@@ -1795,12 +1795,13 @@ class SsdTier:
                 parent = got[0].parent
             else:
                 chain.reverse()
-                windows = self._stored_windows(_prefix_ids(chain, tail), chain, wins) if self._window else []
-                if (windows is not None and [h.start for h, _ in chain] == list(range(0, len(chain) * self.block, self.block))
-                        and tail.start == len(chain) * self.block):
+                if ([h.start for h, _ in chain] == list(range(0, len(chain) * self.block, self.block))
+                        and tail.start == len(chain) * self.block
+                        and (windows := self._stored_windows(chain, tail, wins)) is not None):
                     candidates.append((_prefix_digest(chain, tail, hashed), chain, tail, size, windows))
                     continue
             self.store.delete("tail", tail.key)  # no restore can use an incomplete or misaligned chain, or a lost window
+        hashed.clear()  # free SHA-256 contexts before building the radix tree
         everywhere = set(self._held_by_all([c[0] for c in candidates]))
         for c in (c for c in candidates if c[0] not in everywhere):
             self.store.delete("tail", c[2].key)  # another rank lacks it: no rank could restore it
@@ -1822,16 +1823,18 @@ class SsdTier:
         self.prefixes = cache.ssd_prefixes()
         return len(listing)
 
-    def _stored_windows(self, ids: list[int], chain, wins: dict) -> list[tuple[int, Header, int]] | None:
-        """(end, header, size) of the stored window objects a tail at len(ids) reads, its blocks' headers `chain`;
+    def _stored_windows(self, chain, tail: Header, wins: dict) -> list[tuple[int, Header, int]] | None:
+        """(end, header, size) of the stored window objects a tail reads, its aligned blocks' headers `chain`;
         None when one is missing. Without a sliding pool, none."""
         if not self._window:
             return []
         out = []
-        for e in self._tail_window(len(ids))[1]:
+        for e in self._tail_window(tail.end)[1]:
             whole = e // self.block * self.block
-            parent = bytes.fromhex(chain[whole // self.block - 1][0].key) if whole else self.store.root
-            got = wins.get(window_hash(parent, ids[whole:e]).hex())
+            idx = whole // self.block
+            parent = bytes.fromhex(chain[idx - 1][0].key) if whole else self.store.root
+            src = chain[idx][0].tokens if idx < len(chain) else tail.tokens
+            got = wins.get(window_hash(parent, src[:e - whole]).hex())
             if got is None:
                 return None
             out.append((e, *got))
