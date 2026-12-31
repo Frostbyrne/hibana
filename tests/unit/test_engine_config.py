@@ -157,6 +157,9 @@ def test_shutdown_grace_reads_the_environment():
     assert EngineConfig.from_env({}).shutdown_grace_s == EngineConfig().shutdown_grace_s == 30.0  # uvicorn's former fixed value
     assert EngineConfig.from_env({"HIBANA_SHUTDOWN_GRACE_S": "0"}).shutdown_grace_s == 0.0  # cancel at once, not the default
     assert EngineConfig.from_env({"HIBANA_SHUTDOWN_GRACE_S": "2.5"}).shutdown_grace_s == 2.5
-    for bad in ("-1", "inf", "nan"):
+    for bad in ("-1", "inf", "nan", "abc"):
         with pytest.raises(ValueError, match="HIBANA_SHUTDOWN_GRACE_S"):
             EngineConfig.from_env({"HIBANA_SHUTDOWN_GRACE_S": bad})
+    from hibana.launch import settings
+    with pytest.raises(ValueError, match="HIBANA_SHUTDOWN_GRACE_S"):
+        settings.resolve("27b", env={"HIBANA_SHUTDOWN_GRACE_S": "abc"})

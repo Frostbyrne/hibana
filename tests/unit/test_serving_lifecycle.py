@@ -272,6 +272,63 @@ def test_a_step_past_the_drain_deadline_still_skips_the_persist_then_caches_its_
     asyncio.run(scenario())
 
 
+def test_drain_deadline_cancels_a_submit_still_in_inbox_and_fails_a_stuck_release(monkeypatch):
+    """A submit still in `inbox` when `drain(0)` fires is cancelled once admitted (not missed and failed after
+    DRAIN_RELEASE_S). A request that stays active past DRAIN_RELEASE_S after cancellation still fails the engine."""
+    from hibana.engine.loop import Ticket
+
+    async def late_inbox():
+        ex, engine, exits, _ = _draining_engine(monkeypatch, exit_on_failure=True)
+        monkeypatch.setattr('hibana.engine.loop.DRAIN_RELEASE_S', 0.15)
+        loop = asyncio.get_running_loop()
+        ticket = Ticket(queue=asyncio.Queue(), loop=loop, ready=loop.create_future())
+        fired = False
+        idle = engine.sched.idle
+        def enqueue_at_drain():
+            nonlocal fired
+            idle()
+            if not fired:
+                fired = True
+                engine._enqueue(('submit', PROMPT, SamplingParams(max_new_tokens=400), ticket, ()))
+                engine.drain(0.0)
+        engine.sched.idle = enqueue_at_drain
+        engine.start()
+        try:
+            await asyncio.wait_for(ticket.ready, 5)
+            assert await _finish_reason(ticket) == 'cancelled'
+            await asyncio.to_thread(engine.thread.join, 5)
+            assert engine.failure is None and exits == [] and not engine.thread.is_alive()
+        finally:
+            engine.stop = True
+            await asyncio.to_thread(engine.thread.join, 2)
+
+    async def stuck_release():
+        ex, engine, exits, _ = _draining_engine(monkeypatch, exit_on_failure=True)
+        monkeypatch.setattr('hibana.engine.loop.DRAIN_RELEASE_S', 0.15)
+        step = engine.sched.step
+        def ignore_cancel():
+            for r in (*engine.sched.running, *engine.sched.prefilling):
+                if r.cancel_requested:
+                    time.sleep(.02)
+                    return
+            step()
+        engine.sched.step = ignore_cancel
+        engine.start()
+        try:
+            ticket = await engine.submit(PROMPT, SamplingParams(max_new_tokens=400))
+            assert await _finish_reason(ticket, tokens=2) is None
+            engine.drain(0.05)
+            assert await _finish_reason(ticket) == 'error'
+            await asyncio.to_thread(engine.thread.join, 5)
+            assert 'drain deadline exceeded' in (engine.failure or '') and exits == [1]
+        finally:
+            engine.stop = True
+            await asyncio.to_thread(engine.thread.join, 2)
+
+    asyncio.run(late_inbox())
+    asyncio.run(stuck_release())
+
+
 def _graceful_server(pipe, grace: float):
     """`serve`'s HTTP part as it runs: `_serve_http` under HIBANA_SHUTDOWN_GRACE_S=`grace`, then the engine's drain and
     `_persist_prefixes`. Reports what the engine released (finish reason, outputs, the sequence's length and how much of

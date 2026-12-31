@@ -267,18 +267,21 @@ class EngineLoop:
 
     def _cancel_remaining(self) -> None:
         """The drain deadline passed with requests still active (their HTTP side never cancelled them). Cancel each
-        once, as the server, on every rank (`_apply`); the next step reaps them as any cancelled request, so their
-        sequences enter the prefix tree, the engine stops and `serve` persists the cached prefixes. Requests still not
-        released DRAIN_RELEASE_S after that, or a release that raises, fail the engine as before (`_fail`)."""
+        uncancelled request once, as the server, on every rank (`_apply`); the next step reaps them as any cancelled
+        request, so their sequences enter the prefix tree, the engine stops and `serve` persists the cached prefixes.
+        Requests still not released DRAIN_RELEASE_S after that, or a release that raises, fail the engine as before."""
         now = time.monotonic()
-        if self._drain_cancelled_at is None:
+        reqs = [r for r in (*self.sched.queue, *self.sched.prefilling, *self.sched.running) if not r.cancel_requested]
+        if reqs:
             self._drain_cancelled_at = now
-            reqs = [*self.sched.queue, *self.sched.prefilling, *self.sched.running]
             logging.warning("hibana engine: drain deadline passed with %d request(s) active; cancelling them", len(reqs))
             for req in reqs:
                 self._apply(("cancel", req.request_id, "cancelled"))
-        elif now >= self._drain_cancelled_at + DRAIN_RELEASE_S:
-            raise EngineUnavailable(f"engine drain deadline exceeded: {self.sched.active} request(s) not released")
+        elif self.sched.active:
+            if self._drain_cancelled_at is None:
+                self._drain_cancelled_at = now
+            elif now >= self._drain_cancelled_at + DRAIN_RELEASE_S:
+                raise EngineUnavailable(f"engine drain deadline exceeded: {self.sched.active} request(s) not released")
 
     def _fail(self, exc: Exception) -> None:
         with self._status_lock:

@@ -64,6 +64,16 @@ def _positive(env: Mapping[str, str], name: str, default: int) -> int:
     return n
 
 
+def _nonnegative_float(env: Mapping[str, str], name: str, default: float) -> float:
+    raw = _str(env, name)
+    if raw is None:
+        return default
+    try:
+        return float(raw)
+    except ValueError:
+        return math.nan
+
+
 def _accept_soft(env: Mapping[str, str]) -> float:
     value = env.get("HIBANA_ACCEPT_SOFT") or "0"
     try:
@@ -305,7 +315,7 @@ class EngineConfig:
             trace_confidence=_flag(e, "HIBANA_TRACE_CONFIDENCE"),
             debug_sync=_flag(e, "HIBANA_DEBUG_SYNC"),
             exit_on_failure=_flag(e, "HIBANA_EXIT_ON_FAILURE"),
-            shutdown_grace_s=float(_str(e, "HIBANA_SHUTDOWN_GRACE_S") or 30.0),
+            shutdown_grace_s=_nonnegative_float(e, "HIBANA_SHUTDOWN_GRACE_S", 30.0),
             bench_verify_state=e.get("HIBANA_BENCH_VERIFY_STATE", "snapshots"),
             moe_keep=_int(e, "HIBANA_MOE_KEEP", 0),
             moe_budget=budget[1],
